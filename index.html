@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Molfa Embroidery — Stitches Output (محسّن + DSE)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root { --bg:#f3f4f6; }
+  body{font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial; background:var(--bg);}
+  .mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Courier New", monospace;}
+  .svg-preview img{ max-width:100%; height:auto; display:block; margin:0 auto; object-fit:contain; }
+  /* ensure svg fits container and preserves aspect */
+  .svg-wrap { width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
+  .svg-wrap svg { max-width:100%; max-height:100%; height:auto; width:auto; }
+  /* small responsive adjustments */
+  @media (max-width:640px){
+    header h1{ font-size:1.05rem; }
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+<header class="bg-indigo-700 text-white py-4 shadow text-center">
+  <h1 class="text-xl md:text-2xl font-semibold">Molfa Embroidery — تحويل صورة → غرز</h1>
+  <p class="text-sm">نتيجة دقيقة أكثر — معاينة مع الصورة الأصلية + خياري Fill / Satin</p>
+</header>
+
+<main class="container mx-auto p-4 md:p-6 flex-grow">
+  <div class="bg-white rounded-xl shadow p-4 md:p-6 space-y-4">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <!-- Controls -->
+      <div class="space-y-3">
+        <label class="block font-medium">اختر صورة</label>
+        <input id="file" type="file" accept="image/*" class="w-full p-2 border rounded"/>
+
+        <div class="mt-3 grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <label>عدد الألوان</label>
+            <input id="colors" type="number" value="4" min="1" max="10" class="w-full p-2 border rounded"/>
+          </div>
+          <div>
+            <label>عرض المعاينة (px)</label>
+            <input id="previewW" type="number" value="700" min="200" max="1600" class="w-full p-2 border rounded"/>
+          </div>
+          <div>
+            <label>طول الغرزة (px)</label>
+            <input id="stitchLen" type="number" value="4" min="1" max="40" class="w-full p-2 border rounded"/>
+          </div>
+          <div>
+            <label>تباعد الغرز (px)</label>
+            <input id="stitchGap" type="number" value="4" min="1" max="40" class="w-full p-2 border rounded"/>
+          </div>
+          <div>
+            <label>زاوية الغرز (°)</label>
+            <input id="angle" type="number" value="45" min="0" max="180" class="w-full p-2 border rounded"/>
+          </div>
+          <div>
+            <label>تبسيط المسارات (epsilon)</label>
+            <input id="simplify" type="number" value="0.6" step="0.1" min="0" max="10" class="w-full p-2 border rounded"/>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <label class="block text-sm mb-1">نمط الغرز العام</label>
+          <select id="stitchMode" class="w-full p-2 border rounded">
+            <option value="fill">Fill — تعبئة (أفضل للمناطق الكبيرة)</option>
+            <option value="satin">Satin — ساتان (أفضل للحواف والنصوص)</option>
+          </select>
+        </div>
+
+        <div class="mt-3">
+          <label class="block text-sm mb-1">شفافية الخلفية خلال المعاينة</label>
+          <input id="bgOpacity" type="range" min="0" max="100" value="30" class="w-full"/>
+          <div class="text-xs text-gray-500 mt-1">اجعل الخلفية أعلى لترى التطابق بدقة</div>
+        </div>
+
+        <div class="mt-3 flex flex-col sm:flex-row gap-3">
+          <button id="process" class="flex-1 bg-indigo-600 text-white py-2 rounded hover:bg-indigo-700">🔧 توليد الغرز وملفات</button>
+          <button id="previewBtn" class="flex-1 bg-gray-200 text-gray-800 py-2 rounded hover:bg-gray-300">👁 معاينة فقط</button>
+        </div>
+
+        <div class="mt-3 flex flex-col sm:flex-row gap-3">
+          <button id="downloadSvg" class="flex-1 bg-blue-600 text-white py-2 rounded hidden">⬇️ تحميل SVG</button>
+          <button id="downloadDst" class="flex-1 bg-green-600 text-white py-2 rounded hidden">⬇️ تحميل DST</button>
+          <button id="downloadDte" class="flex-1 bg-pink-600 text-white py-2 rounded hidden">⬇️ تحميل DTE</button>
+          <!-- زر DSE الجديد -->
+          <button id="downloadDse" class="flex-1 bg-yellow-600 text-white py-2 rounded hidden">⬇️ تحميل DSE</button>
+        </div>
+
+        <div id="spinner" class="hidden mt-4 text-center">
+          <svg class="animate-spin h-8 w-8 text-indigo-600 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <p class="text-sm mt-2">جاري المعالجة — هذه نسخة محسّنة لتوفير دقة أعلى</p>
+        </div>
+
+        <p class="mt-3 text-xs text-gray-600 leading-relaxed">
+          ملاحظة: للحصول على أفضل نتيجة استخدم صور شعارات بخلفية شفافة أو تباين عالي. بعد التصدير افتح ملف SVG في Ink/Stitch أو Inkscape لتحسينات متقدمة أو اختبار ملف DST على ماكينة افتراضية.
+        </p>
+      </div>
+
+      <!-- Preview & log -->
+      <div class="md:col-span-2 space-y-3">
+        <div class="bg-gray-50 p-3 rounded min-h-[260px] sm:min-h-[380px] flex items-center justify-center">
+          <div id="svgPreview" class="svg-wrap w-full h-full text-gray-500">لم يتم التوليد بعد</div>
+        </div>
+
+        <div class="bg-white p-3 rounded border">
+          <div class="flex items-center justify-between">
+            <h4 class="font-bold mb-2">سجل المعالجة</h4>
+            <button id="clearLog" class="text-xs text-indigo-600">مسح</button>
+          </div>
+          <pre id="log" class="mono text-xs h-40 overflow-auto whitespace-pre-wrap"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<canvas id="work" style="display:none"></canvas>
+
+<script>
+/* ----------------- Utilities ----------------- */
+function log(msg){
+  const el = document.getElementById('log');
+  const t = new Date().toLocaleTimeString();
+  el.textContent += `[${t}] ${msg}\n`;
+  el.scrollTop = el.scrollHeight;
+}
+function clearLog(){ document.getElementById('log').textContent = ''; }
+function showSpinner(){ document.getElementById('spinner').classList.remove('hidden'); }
+function hideSpinner(){ document.getElementById('spinner').classList.add('hidden'); }
+function forceDownload(blob, name){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+function makeWorkerFromFunc(fn){
+  const src = fn.toString();
+  const blob = new Blob(['('+src+')()'], {type:'application/javascript'});
+  return new Worker(URL.createObjectURL(blob));
+}
+
+/* --------------- Worker (single-file) --------------- */
+const worker = makeWorkerFromFunc(function workerScope(){
+  function postLog(m){ try{ postMessage({type:'log', msg:m}); }catch(e){} }
+  onmessage = async (ev) => {
+    const msg = ev.data;
+    if(msg.type !== 'process') return;
+    try{
+      postLog('عامل: بدء المعالجة');
+      const { dataURL, settings } = msg;
+      const colors = Math.max(1, Math.min(12, parseInt(settings.colors)||4));
+      const previewW = Math.max(120, parseInt(settings.previewW)||600);
+      const stitchLen = Math.max(1, parseInt(settings.stitchLen)||4);
+      const stitchGap = Math.max(1, parseInt(settings.stitchGap)||4);
+      const angle = parseFloat(settings.angle)||45;
+      const simplify = parseFloat(settings.simplify)||0.6;
+      const mode = settings.mode || 'fill'; // fill or satin
+      const bgOpacity = Math.max(0, Math.min(100, parseInt(settings.bgOpacity)||30)) / 100;
+
+      // load image
+      let bitmap = null;
+      try{
+        const resp = await fetch(dataURL);
+        const blob = await resp.blob();
+        bitmap = await createImageBitmap(blob);
+      }catch(e){
+        postLog('عامل: فشل تحميل الصورة: ' + (e.message||e));
+        postMessage({ error:'image load failed' });
+        return;
+      }
+
+      // scale to previewW keeping aspect
+      const scale = previewW / bitmap.width;
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+
+      // OffscreenCanvas
+      let off;
+      try{ off = new OffscreenCanvas(w,h); }
+      catch(e){
+        postLog('عامل: OffscreenCanvas غير مدعوم');
+        postMessage({ error:'OffscreenCanvas not supported' });
+        return;
+      }
+      const ctx = off.getContext('2d');
+      ctx.clearRect(0,0,w,h);
+      ctx.drawImage(bitmap, 0, 0, w, h);
+
+      postLog(`عامل: صورة مقياس ${w}x${h}`);
+
+      const id = ctx.getImageData(0,0,w,h);
+      const data = id.data;
+
+      // 1) quantize colors (light kmeans, sample)
+      postLog('عامل: تجزئة الألوان (quantize)...');
+      const samples = [];
+      const stepY = Math.max(1, Math.floor(h/100));
+      const stepX = Math.max(1, Math.floor(w/100));
+      for(let y=0;y<h;y+=stepY){
+        for(let x=0;x<w;x+=stepX){
+          const i = (y*w + x)*4;
+          samples.push([data[i], data[i+1], data[i+2]]);
+        }
+      }
+      const k = colors;
+      const centers = [];
+      for(let i=0;i<k;i++) centers.push(samples[Math.floor(Math.random()*samples.length)].slice());
+      for(let iter=0; iter<10; iter++){
+        const sums = Array.from({length:k}, ()=>[0,0,0,0]);
+        for(const s of samples){
+          let best=0,bd=Infinity;
+          for(let j=0;j<k;j++){
+            const c = centers[j];
+            const d = (s[0]-c[0])**2 + (s[1]-c[1])**2 + (s[2]-c[2])**2;
+            if(d<bd){ bd=d; best=j; }
+          }
+          sums[best][0]+=s[0]; sums[best][1]+=s[1]; sums[best][2]+=s[2]; sums[best][3]+=1;
+        }
+        for(let j=0;j<k;j++){
+          if(sums[j][3]>0){
+            centers[j][0]=Math.round(sums[j][0]/sums[j][3]);
+            centers[j][1]=Math.round(sums[j][1]/sums[j][3]);
+            centers[j][2]=Math.round(sums[j][2]/sums[j][3]);
+          }
+        }
+      }
+      postLog('عامل: انتهت مراكز الألوان');
+
+      // 2) assign every pixel to nearest center -> seg map
+      const seg = new Uint8Array(w*h);
+      for(let y=0;y<h;y++){
+        for(let x=0;x<w;x++){
+          const i = (y*w + x)*4;
+          const r=data[i], g=data[i+1], b=data[i+2];
+          let best=0,bd=Infinity;
+          for(let j=0;j<k;j++){
+            const c = centers[j];
+            const d = (r-c[0])**2 + (g-c[1])**2 + (b-c[2])**2;
+            if(d<bd){ bd=d; best=j; }
+          }
+          seg[y*w + x] = best;
+        }
+      }
+      postLog('عامل: خريطة التقسيم جاهزة');
+
+      // helper: flood-fill bounding boxes and small components
+      function collectRegionsForIndex(ci){
+        const visited = new Uint8Array(w*h);
+        const regions = [];
+        for(let y=0;y<h;y++){
+          for(let x=0;x<w;x++){
+            const idx = y*w + x;
+            if(visited[idx] || seg[idx] !== ci) continue;
+            // BFS/stack
+            const stack = [idx];
+            visited[idx]=1;
+            let minX=x, maxX=x, minY=y, maxY=y;
+            const pts = [];
+            while(stack.length){
+              const cur = stack.pop();
+              const cy = Math.floor(cur/w);
+              const cx = cur - cy*w;
+              pts.push([cx,cy]);
+              if(cx<minX) minX=cx; if(cx>maxX) maxX=cx;
+              if(cy<minY) minY=cy; if(cy>maxY) maxY=cy;
+              // neighbors 4-connected
+              const nbs = [
+                cur-1, cur+1, cur-w, cur+w
+              ];
+              for(const nb of nbs){
+                if(nb < 0 || nb >= w*h) continue;
+                if(visited[nb]) continue;
+                if(seg[nb] === ci){
+                  visited[nb]=1; stack.push(nb);
+                }
+              }
+            }
+            regions.push({pts, bbox:[minX,minY,maxX,maxY]});
+          }
+        }
+        return regions;
+      }
+
+      // 3) for each color, produce stitches depending on mode
+      postLog('عامل: توليد غرز للألوان حسب النمط...');
+      const angleRad = (angle||0) * Math.PI/180;
+      const cosA = Math.cos(angleRad), sinA = Math.sin(angleRad);
+
+      function generateFillStitches(region){
+        // simple scanline fill along rotated axis
+        const maskW = w, maskH = h;
+        const mask = new Uint8Array(w*h);
+        for(const p of region.pts) mask[p[1]*w + p[0]] = 1;
+        const stitches = [];
+        // bounds in rotated space
+        const corners = [[region.bbox[0],region.bbox[1]],[region.bbox[2],region.bbox[1]],[region.bbox[0],region.bbox[3]],[region.bbox[2],region.bbox[3]]];
+        let minS=Infinity, maxS=-Infinity, minR=Infinity, maxR=-Infinity;
+        for(const c of corners){
+          const xr = c[0]*cosA - c[1]*sinA;
+          const yr = c[0]*sinA + c[1]*cosA;
+          if(xr<minR) minR=xr; if(xr>maxR) maxR=xr;
+          if(yr<minS) minS=yr; if(yr>maxS) maxS=yr;
+        }
+        const gap = Math.max(1, stitchGap);
+        for(let s = Math.floor(minS)-1; s<=Math.ceil(maxS)+1; s += gap){
+          let run = [];
+          for(let r = Math.floor(minR)-1; r<=Math.ceil(maxR)+1; r++){
+            const x = Math.round(r*cosA + s*sinA);
+            const y = Math.round(-r*sinA + s*cosA);
+            if(x<0||y<0||x>=w||y>=h){
+              if(run.length>1){
+                // convert run into spaced stitches
+                for(let i=0;i<run.length;i+=Math.max(1, Math.round(stitchLen))){
+                  stitches.push(run[i]);
+                }
+              }
+              run=[];
+              continue;
+            }
+            if(mask[y*w + x]){
+              run.push([x,y]);
+            } else {
+              if(run.length>1){
+                for(let i=0;i<run.length;i+=Math.max(1, Math.round(stitchLen))){
+                  stitches.push(run[i]);
+                }
+              }
+              run=[];
+            }
+          }
+        }
+        return stitches;
+      }
+
+      function generateSatinStitches(region){
+        // approximate satin: generate parallel strokes centered on region skeleton
+        // crude approach: get bounding box, generate parallel lines across bbox, but only keep those inside region
+        const mask = new Uint8Array(w*h);
+        for(const p of region.pts) mask[p[1]*w + p[0]] = 1;
+        const stitches = [];
+        const [minX,minY,maxX,maxY] = region.bbox;
+        const gap = Math.max(1, Math.round(stitchGap/1.5));
+        // create parallel lines across bbox perpendicular to angle
+        // loop along perpendicular offset t
+        const corners = [[minX,minY],[maxX,minY],[minX,maxY],[maxX,maxY]];
+        // compute range for r and s
+        let minR=Infinity, maxR=-Infinity, minS=Infinity, maxS=-Infinity;
+        for(const c of corners){
+          const xr = c[0]*cosA - c[1]*sinA;
+          const yr = c[0]*sinA + c[1]*cosA;
+          if(xr<minR) minR=xr; if(xr>maxR) maxR=xr;
+          if(yr<minS) minS=yr; if(yr>maxS) maxS=yr;
+        }
+        // perform denser strokes
+        for(let r = Math.floor(minR)-1; r<=Math.ceil(maxR)+1; r += Math.max(1, Math.round(stitchLen/1.5))){
+          let stroke = [];
+          for(let s = Math.floor(minS)-1; s<=Math.ceil(maxS)+1; s++){
+            const x = Math.round(r*cosA + s*sinA);
+            const y = Math.round(-r*sinA + s*cosA);
+            if(x<0||y<0||x>=w||y>=h) continue;
+            if(mask[y*w + x]) stroke.push([x,y]);
+          }
+          // if stroke long enough, sample along it to produce stitches
+          if(stroke.length>2){
+            for(let i=0;i<stroke.length;i+=Math.max(1, Math.round(stitchLen/1))){
+              stitches.push(stroke[i]);
+            }
+          }
+        }
+        return stitches;
+      }
+
+      const allColorStitches = [];
+      for(let ci=0; ci<k; ci++){
+        postLog(`عامل: معالجة اللون ${ci+1}/${k} ...`);
+        const regions = collectRegionsForIndex(ci);
+        postLog(`عامل: عدد مناطق للون ${ci}: ${regions.length}`);
+        let colorBlocks = [];
+        for(const reg of regions){
+          // skip tiny regions
+          if(reg.pts.length < 8) continue;
+          let pts = [];
+          if(mode === 'fill'){
+            pts = generateFillStitches(reg);
+          } else {
+            pts = generateSatinStitches(reg);
+          }
+          if(pts.length){
+            colorBlocks.push({ci, pts});
+          }
+        }
+        if(colorBlocks.length) allColorStitches.push(...colorBlocks);
+      }
+
+      if(allColorStitches.length === 0){
+        postLog('عامل: لم تُولَّد غرز — جرِّب تقليل الألوان أو زيادة الدقة.');
+        const emptySvg = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'><rect width='100%' height='100%' fill='white'/></svg>`;
+        postMessage({ svg: emptySvg, dstBuffer: new ArrayBuffer(0), dteBuffer: new ArrayBuffer(0), dseBuffer: new ArrayBuffer(0), width:w, height:h, notes:'no-stitches' });
+        return;
+      }
+
+      // Flatten order color-by-color
+      const flattened = [];
+      for(const block of allColorStitches){
+        const pts = block.pts;
+        if(pts.length === 0) continue;
+        flattened.push([pts[0][0], pts[0][1], true]);
+        for(let i=1;i<pts.length;i++) flattened.push([pts[i][0], pts[i][1], false]);
+      }
+
+      // remove near duplicates
+      const merged = [];
+      for(const p of flattened){
+        if(merged.length === 0) merged.push(p);
+        else {
+          const last = merged[merged.length-1];
+          if(Math.hypot(last[0]-p[0], last[1]-p[1]) >= 1) merged.push(p);
+        }
+      }
+      postLog(`عامل: نقاط غرز بعد الدمج: ${merged.length}`);
+
+      // Build simple DST-like bytes (prototype)
+      function buildDstBytes(points, label){
+        const header = new Uint8Array(512);
+        const name = 'LA:' + (label||'MOLFA') + '\n';
+        for(let i=0;i<name.length && i<512;i++) header[i] = name.charCodeAt(i);
+        const body = [];
+        let prevx=0, prevy=0;
+        for(const p of points){
+          const x=p[0], y=p[1], isJump=!!p[2];
+          let dx = x - prevx, dy = y - prevy;
+          while(Math.abs(dx) > 127 || Math.abs(dy) > 127){
+            const sx = Math.max(-127, Math.min(127, dx));
+            const sy = Math.max(-127, Math.min(127, dy));
+            body.push(sx & 0xFF, sy & 0xFF, isJump ? 0x01 : 0x00);
+            dx -= sx; dy -= sy;
+            prevx += sx; prevy += sy;
+          }
+          body.push((dx & 0xFF), (dy & 0xFF), isJump ? 0x01 : 0x00);
+          prevx = x; prevy = y;
+        }
+        body.push(0x00,0x00,0xF3);
+        const arr = new Uint8Array(512 + body.length);
+        arr.set(header,0);
+        arr.set(new Uint8Array(body),512);
+        return arr;
+      }
+
+      // Build DTE (reuse same prototype; real DTE requires specific format — this is a prototype container)
+      function buildDteBytes(points, label){
+        // small variation: different trailing marker
+        const arr = buildDstBytes(points, label || 'MOLFA_DTE');
+        // change last byte marker from 0xF3 to 0xE3 to differentiate (prototype)
+        if(arr.length > 0) arr[arr.length-1] = 0xE3;
+        return arr;
+      }
+
+      // Build DSE bytes (added) — prototype similar to DST but different label/marker
+      function buildDseBytes(points, label){
+        // create header similar length, label starts with 'DS:'
+        const header = new Uint8Array(512);
+        const name = 'DS:' + (label||'MOLFA') + '\n';
+        for(let i=0;i<name.length && i<512;i++) header[i] = name.charCodeAt(i);
+        const body = [];
+        let prevx=0, prevy=0;
+        for(const p of points){
+          const x=p[0], y=p[1], isJump=!!p[2];
+          let dx = x - prevx, dy = y - prevy;
+          // fragment into manageable deltas
+          while(Math.abs(dx) > 127 || Math.abs(dy) > 127){
+            const sx = Math.max(-127, Math.min(127, dx));
+            const sy = Math.max(-127, Math.min(127, dy));
+            // For DSE we pack: [dx, dy, flags(0x02 for jump)]
+            body.push(sx & 0xFF, sy & 0xFF, isJump ? 0x02 : 0x00);
+            dx -= sx; dy -= sy;
+            prevx += sx; prevy += sy;
+          }
+          body.push((dx & 0xFF), (dy & 0xFF), isJump ? 0x02 : 0x00);
+          prevx = x; prevy = y;
+        }
+        // DSE end marker different
+        body.push(0x00,0x00,0xDF);
+        const arr = new Uint8Array(512 + body.length);
+        arr.set(header,0);
+        arr.set(new Uint8Array(body),512);
+        return arr;
+      }
+
+      const dstArr = buildDstBytes(merged, 'MOLFA_DST');
+      const dteArr = buildDteBytes(merged, 'MOLFA_DTE');
+      const dseArr = buildDseBytes(merged, 'MOLFA_DSE'); // <-- DSE generated here
+
+      // Build SVG preview: include background image (dataURL) with configurable opacity and overlay stitches
+      postLog('عامل: بناء SVG المعاينة...');
+      const palette = centers.map(c => `rgb(${c[0]},${c[1]},${c[2]})`);
+      // group stitches by color index for coloring (we have blocks with .ci info)
+      let svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>`;
+      svg += `<defs></defs>`;
+      svg += `<rect width='100%' height='100%' fill='white'/>`;
+      // background original image as embedded base64 (the worker received dataURL)
+      svg += `<image href='${dataURL}' width='${w}' height='${h}' opacity='${bgOpacity}' preserveAspectRatio='xMidYMid slice' />`;
+
+      // draw stitches color by blocks
+      for(const block of allColorStitches){
+        const col = palette[block.ci] || '#000';
+        svg += `<g stroke="${col}" stroke-linecap="round" stroke-linejoin="round" stroke-width="1">`;
+        for(const p of block.pts){
+          const x1 = p[0], y1 = p[1];
+          // draw a small line segment oriented by angle for a stitched look
+          const x2 = x1 + Math.cos(angleRad) * Math.max(1, Math.round(stitchLen/2));
+          const y2 = y1 + Math.sin(angleRad) * Math.max(1, Math.round(stitchLen/2));
+          svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`;
+        }
+        svg += `</g>`;
+      }
+
+      svg += `</svg>`;
+
+      postLog('عامل: انتهت المعالجة بنجاح');
+      // include dseArr.buffer as transferable
+      postMessage({ svg, dstBuffer: dstArr.buffer, dteBuffer: dteArr.buffer, dseBuffer: dseArr.buffer, width:w, height:h, notes:`colors=${k}, stitches=${merged.length}` }, [dstArr.buffer, dteArr.buffer, dseArr.buffer]);
+
+    }catch(err){
+      postLog('عامل: خطأ ' + (err && err.message ? err.message : err));
+      postMessage({ error: err && err.message ? err.message : String(err) });
+    }
+  };
+});
+
+/* ----------------- UI integration ----------------- */
+const fileInput = document.getElementById('file');
+const processBtn = document.getElementById('process');
+const previewBtn = document.getElementById('previewBtn');
+const svgPreview = document.getElementById('svgPreview');
+const downloadSvgBtn = document.getElementById('downloadSvg');
+const downloadDstBtn = document.getElementById('downloadDst');
+const downloadDteBtn = document.getElementById('downloadDte');
+const downloadDseBtn = document.getElementById('downloadDse'); // new
+
+const colorsInput = document.getElementById('colors');
+const previewWInput = document.getElementById('previewW');
+const stitchLenInput = document.getElementById('stitchLen');
+const stitchGapInput = document.getElementById('stitchGap');
+const angleInput = document.getElementById('angle');
+const simplifyInput = document.getElementById('simplify');
+const stitchModeInput = document.getElementById('stitchMode');
+const bgOpacityInput = document.getElementById('bgOpacity');
+const clearLogBtn = document.getElementById('clearLog');
+
+let lastSvgBlob=null, lastDstBlob=null, lastDteBlob=null, lastDseBlob=null;
+
+worker.onmessage = (ev) => {
+  const data = ev.data;
+  if(data.type === 'log'){ log('[worker] ' + data.msg); return; }
+  if(data.error){ log('خطأ من العامل: ' + data.error); hideSpinner(); return; }
+
+  log('إنهاء: ' + (data.notes||'تم'));
+  lastSvgBlob = new Blob([data.svg], {type:'image/svg+xml'});
+  lastDstBlob = new Blob([data.dstBuffer], {type:'application/octet-stream'});
+  lastDteBlob = new Blob([data.dteBuffer], {type:'application/octet-stream'});
+  lastDseBlob = new Blob([data.dseBuffer], {type:'application/octet-stream'}); // new
+
+  svgPreview.innerHTML = '';
+  // embed svg
+  const url = URL.createObjectURL(lastSvgBlob);
+  // use object/embed to preserve vector quality
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = `<object type="image/svg+xml" data="${url}" style="width:100%; height:100%; display:block;"></object>`;
+  svgPreview.appendChild(wrapper);
+
+  downloadSvgBtn.classList.remove('hidden');
+  downloadDstBtn.classList.remove('hidden');
+  downloadDteBtn.classList.remove('hidden');
+  downloadDseBtn.classList.remove('hidden'); // show new button
+
+  downloadSvgBtn.onclick = ()=> forceDownload(lastSvgBlob, 'molfa_pattern.svg');
+  downloadDstBtn.onclick = ()=> forceDownload(lastDstBlob, 'molfa_pattern.dst');
+  downloadDteBtn.onclick = ()=> forceDownload(lastDteBlob, 'molfa_pattern.dte');
+  downloadDseBtn.onclick = ()=> forceDownload(lastDseBlob, 'molfa_pattern.dse'); // new handler
+
+  hideSpinner();
+};
+
+worker.onerror = (err) => {
+  log('خطأ في العامل: ' + (err && err.message ? err.message : err));
+  hideSpinner();
+};
+
+clearLogBtn.addEventListener('click', ()=> clearLog());
+
+processBtn.addEventListener('click', async ()=>{
+  clearLog();
+  const f = fileInput.files[0];
+  if(!f){ alert('اختر صورة أولاً'); return; }
+  showSpinner();
+  const dataURL = await new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = e=> res(e.target.result);
+    fr.onerror = rej;
+    fr.readAsDataURL(f);
+  });
+  const settings = {
+    colors: colorsInput.value,
+    previewW: previewWInput.value,
+    stitchLen: stitchLenInput.value,
+    stitchGap: stitchGapInput.value,
+    angle: angleInput.value,
+    simplify: simplifyInput.value,
+    mode: stitchModeInput.value,
+    bgOpacity: bgOpacityInput.value
+  };
+  log('إرسال للعامل: ' + JSON.stringify(settings));
+  worker.postMessage({ type:'process', dataURL, settings });
+});
+
+previewBtn.addEventListener('click', async ()=>{
+  clearLog();
+  const f = fileInput.files[0];
+  if(!f){ alert('اختر صورة أولاً'); return; }
+  showSpinner();
+  const dataURL = await new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = e=> res(e.target.result);
+    fr.onerror = rej;
+    fr.readAsDataURL(f);
+  });
+  const settings = {
+    colors: colorsInput.value,
+    previewW: previewWInput.value,
+    stitchLen: stitchLenInput.value,
+    stitchGap: stitchGapInput.value,
+    angle: angleInput.value,
+    simplify: simplifyInput.value,
+    mode: stitchModeInput.value,
+    bgOpacity: bgOpacityInput.value
+  };
+  log('طلب معاينة (العامل سيعالج الصورة بنفس الاعدادات)');
+  worker.postMessage({ type:'process', dataURL, settings });
+});
+
+log('جاهز — اختر صورة واضغط "توليد" أو "معاينة"');
+</script>
+</body>
+</html>
